@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
 
-@RequestMapping("/app")
+@RequestMapping("transactions")
 @RestController
 public class TransactionController {
     
@@ -25,7 +25,7 @@ public class TransactionController {
             this.transactionInter = transactionInter;
        }
        
-       @PostMapping("/transaction")
+       @PostMapping("")
        public ResponseEntity<TransactionResponseDto> createTransaction( @RequestBody @Valid TransactionRequestDto requestDto) {
     
                 TransactionResponseDto data= transactionInter.createTransaction(requestDto);

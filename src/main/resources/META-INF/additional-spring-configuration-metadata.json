@@ -1,0 +1,9 @@
+{
+  "properties": [
+    {
+      "name": "app.ingest.api-key",
+      "type": "java.lang.String",
+      "description": "Secret key that a sender must put in the X-API-Key header."
+    }
+  ]
+}
