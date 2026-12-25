@@ -5,7 +5,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.fraud_detection.dtos.TransactionRequestDto;
 import com.fraud_detection.dtos.TransactionResponseDto;
-import com.fraud_detection.service.TransactionInter;
+import com.fraud_detection.service.TransactionService;
 
 import jakarta.validation.Valid;
 
@@ -18,17 +18,17 @@ import org.springframework.web.bind.annotation.RequestBody;
 @RequestMapping("transactions")
 @RestController
 public class TransactionController {
-    
-       private TransactionInter  transactionInter;
 
-       TransactionController(TransactionInter  transactionInter){
-            this.transactionInter = transactionInter;
+       private final TransactionService transactionService;
+       
+       TransactionController(TransactionService transactionService){
+                 this.transactionService = transactionService;
        }
        
        @PostMapping("")
        public ResponseEntity<TransactionResponseDto> createTransaction( @RequestBody @Valid TransactionRequestDto requestDto) {
-    
-                TransactionResponseDto data= transactionInter.createTransaction(requestDto);
+               
+                TransactionResponseDto data = transactionService.createTransaction(requestDto);
 
                 return new ResponseEntity<>(data, HttpStatus.ACCEPTED);
             
