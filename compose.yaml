@@ -4,3 +4,14 @@ services:
     container_name: fraud-kafka
     ports:
       - "127.0.0.1:9092:9092"
+
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    container_name: fraud-keycloak
+    command: start-dev
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+    ports:
+      - "127.0.0.1:9084:8080"
