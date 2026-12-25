@@ -20,7 +20,6 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http,
             @Value("${app.ingest.api-key}") String apiKey) throws Exception {
 
-        // An empty key must stop the app, not run it with no real protection.
         if (apiKey.isBlank()) {
             throw new IllegalStateException("app.ingest.api-key is empty");
         }
@@ -33,7 +32,6 @@ public class SecurityConfig {
             .exceptionHandling(errors -> errors
                 .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(requests -> requests
-                // Lets Spring show its own 400 and 500 replies instead of turning them into 401.
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers("/actuator/health").permitAll()
                 .requestMatchers(HttpMethod.POST, "/transactions").authenticated()

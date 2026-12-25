@@ -7,15 +7,21 @@ import org.springframework.stereotype.Component;
 import com.fraud_detection.dtos.TransactionRequestDto;
 import com.fraud_detection.entity.Transaction;
 import com.fraud_detection.repository.TransactionRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import com.fraud_detection.client.CustomerClient;
 
 @Component 
 public class TransactionConsumer {
     
     private final TransactionRepository transactionRepository;
+    private static final Logger log = LoggerFactory.getLogger(TransactionConsumer.class);
+    private final CustomerClient customerClient;
 
-    TransactionConsumer(TransactionRepository transactionRepository){
+    TransactionConsumer(TransactionRepository transactionRepository, CustomerClient customerClient){
 
             this.transactionRepository = transactionRepository;
+            this.customerClient = customerClient;
 
     }
     
@@ -25,7 +31,10 @@ public class TransactionConsumer {
            if(transactionRepository.findByTransactionId(requestDto.transactionId()).isPresent()){        
                 return;
            }
-
+           
+           boolean known = customerClient.find(requestDto.customerId()).isPresent();
+           log.info("transaction {} customer known: {}", requestDto.transactionId(), known);
+           
            Transaction trans = new Transaction();
            trans.setAmount(requestDto.amount());
            trans.setCardLast4(requestDto.cardLast4());

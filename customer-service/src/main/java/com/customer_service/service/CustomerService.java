@@ -25,7 +25,7 @@ public class CustomerService implements CustomerServiceInterface {
 
     @Override
     public CustomerResponseDto createAccount(CustomerRequestDto requestDto) {
-        // Store emails in one form, so A@x.com and a@x.com count as the same person.
+       
         String email = requestDto.email().toLowerCase(Locale.ROOT);
 
         if (customerRepository.findByEmail(email).isPresent()) {
@@ -63,7 +63,6 @@ public class CustomerService implements CustomerServiceInterface {
                 customer.getLastName(), customer.getEmail(), customer.getCreatedAt());
     }
 
-    // A random 16-digit number that no other customer has.
     private String newCustomerId() {
         String id;
         do {
