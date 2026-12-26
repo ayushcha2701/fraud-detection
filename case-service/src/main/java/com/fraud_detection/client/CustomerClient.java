@@ -7,6 +7,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.client.OAuth2ClientHttpRequestInterceptor;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
@@ -19,11 +25,27 @@ public class CustomerClient {
 
     private final RestClient restClient;
 
-    public CustomerClient(@Value("${customer.service.url}") String baseUrl) {
+    public CustomerClient(@Value("${customer.service.url}") String baseUrl,
+                          ClientRegistrationRepository registrations,
+                          OAuth2AuthorizedClientService clients) {
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(2));
         factory.setReadTimeout(Duration.ofSeconds(2));
-        this.restClient = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
+
+        
+        var manager = new AuthorizedClientServiceOAuth2AuthorizedClientManager(registrations, clients);
+        manager.setAuthorizedClientProvider(
+                OAuth2AuthorizedClientProviderBuilder.builder().clientCredentials().build());
+
+        
+        var oauth = new OAuth2ClientHttpRequestInterceptor(manager);
+        oauth.setClientRegistrationIdResolver(request -> "keycloak");
+
+        this.restClient = RestClient.builder()
+                .baseUrl(baseUrl)
+                .requestFactory(factory)
+                .requestInterceptor(oauth)
+                .build();
     }
 
     public Optional<CustomerDto> find(String customerId) {
@@ -34,9 +56,8 @@ public class CustomerClient {
                     .body(CustomerDto.class));
         } catch (HttpClientErrorException.NotFound e) {
             return Optional.empty();
-        } catch (RestClientException e) {
-            // Only the error type is logged: the message can contain the customer ID.
-            log.warn("customer-service call failed: {}", e.getClass().getSimpleName());
+        } catch (RestClientException | OAuth2AuthorizationException e) {
+            log.warn("customer lookup failed: {}", e.getClass().getSimpleName());
             return Optional.empty();
         }
     }

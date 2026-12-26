@@ -33,7 +33,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(r -> r
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.POST, "/customers").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.GET, "/customers/*").hasAnyRole("ANALYST", "SUPERVISOR", "ADMIN")
+                .requestMatchers(HttpMethod.GET, "/customers/*").hasAnyRole("ANALYST", "SUPERVISOR", "ADMIN", "SERVICE")
                 .anyRequest().denyAll())
             .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(converter)));
         return http.build();

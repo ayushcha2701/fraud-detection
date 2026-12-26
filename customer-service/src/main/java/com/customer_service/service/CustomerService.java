@@ -26,7 +26,7 @@ public class CustomerService implements CustomerServiceInterface {
     @Override
     public CustomerResponseDto createAccount(CustomerRequestDto requestDto) {
        
-        String email = requestDto.email().toLowerCase(Locale.ROOT);
+        String email = requestDto.email().toLowerCase();
 
         if (customerRepository.findByEmail(email).isPresent()) {
             throw new EmailIdAlreadyExists("Email already registered");
