@@ -34,3 +34,8 @@ build/
 .env
 .env.*
 !.env.example
+
+###data###
+/data
+.venv/
+__pycache__/ 
