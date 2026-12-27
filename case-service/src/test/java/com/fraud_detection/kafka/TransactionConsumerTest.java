@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -26,14 +27,16 @@ import com.fraud_detection.dtos.TransactionRequestDto;
 import com.fraud_detection.entity.ScoreStatus;
 import com.fraud_detection.entity.Transaction;
 import com.fraud_detection.repository.TransactionRepository;
+import com.fraud_detection.service.TransactionRecorder;
 
 class TransactionConsumerTest {
 
     private final TransactionRepository repository = mock(TransactionRepository.class);
     private final CustomerClient customerClient = mock(CustomerClient.class);
     private final ScoringClient scoringClient = mock(ScoringClient.class);
+    private final TransactionRecorder recorder = mock(TransactionRecorder.class);
     private final TransactionConsumer consumer =
-            new TransactionConsumer(repository, customerClient, scoringClient);
+            new TransactionConsumer(repository, customerClient, scoringClient, recorder);
 
     private final TransactionRequestDto request = new TransactionRequestDto(
             "txn-1", "1234567890123456", "4242", "Corner Shop",
@@ -48,7 +51,7 @@ class TransactionConsumerTest {
         consumer.consume(request);
 
         ArgumentCaptor<Transaction> saved = ArgumentCaptor.forClass(Transaction.class);
-        verify(repository).save(saved.capture());
+        verify(recorder).record(saved.capture());
         assertThat(saved.getValue().getTransactionId()).isEqualTo("txn-1");
         assertThat(saved.getValue().getCustomerId()).isEqualTo("1234567890123456");
         assertThat(saved.getValue().getCardLast4()).isEqualTo("4242");
@@ -71,7 +74,7 @@ class TransactionConsumerTest {
         consumer.consume(request);
 
         ArgumentCaptor<Transaction> saved = ArgumentCaptor.forClass(Transaction.class);
-        verify(repository).save(saved.capture());
+        verify(recorder).record(saved.capture());
         assertThat(saved.getValue().getRiskScore()).isEqualTo(0.81);
         assertThat(saved.getValue().getFlagged()).isTrue();
         assertThat(saved.getValue().getModelVersion()).isEqualTo("xgb-1");
@@ -84,7 +87,7 @@ class TransactionConsumerTest {
 
         consumer.consume(request);
 
-        verify(repository, never()).save(any());
+        verify(recorder, never()).record(any());
         verifyNoInteractions(customerClient);
     }
 
@@ -95,7 +98,7 @@ class TransactionConsumerTest {
 
         consumer.consume(request);
 
-        verify(repository).save(any(Transaction.class));
+        verify(recorder).record(any(Transaction.class));
     }
 
     @Test
@@ -104,8 +107,8 @@ class TransactionConsumerTest {
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(new Transaction()));
         when(customerClient.find("1234567890123456")).thenReturn(Optional.empty());
-        when(repository.save(any(Transaction.class)))
-                .thenThrow(new DataIntegrityViolationException("unique"));
+        doThrow(new DataIntegrityViolationException("unique"))
+                .when(recorder).record(any(Transaction.class));
 
         assertThatCode(() -> consumer.consume(request)).doesNotThrowAnyException();
     }
@@ -114,8 +117,8 @@ class TransactionConsumerTest {
     void keepsTheErrorWhenThePaymentWasNotSaved() {
         when(repository.findByTransactionId("txn-1")).thenReturn(Optional.empty());
         when(customerClient.find("1234567890123456")).thenReturn(Optional.empty());
-        when(repository.save(any(Transaction.class)))
-                .thenThrow(new DataIntegrityViolationException("value too long"));
+        doThrow(new DataIntegrityViolationException("value too long"))
+                .when(recorder).record(any(Transaction.class));
 
         assertThatThrownBy(() -> consumer.consume(request))
                 .isInstanceOf(DataIntegrityViolationException.class);

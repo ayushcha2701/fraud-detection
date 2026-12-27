@@ -39,5 +39,5 @@ def score(payment : Payment):
     return{
         "score" : score,
         "flagged": score >= threshold,
-        "model" : info["model_version"]
+        "model_version" : info["model_version"]
     }

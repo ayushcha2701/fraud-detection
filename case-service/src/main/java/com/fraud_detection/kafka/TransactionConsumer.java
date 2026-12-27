@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import com.fraud_detection.client.CustomerClient;
 import com.fraud_detection.client.ScoringClient;
 import com.fraud_detection.entity.ScoreStatus;
+import com.fraud_detection.service.TransactionRecorder;
 
 @Component 
 public class TransactionConsumer {
@@ -20,12 +21,14 @@ public class TransactionConsumer {
     private static final Logger log = LoggerFactory.getLogger(TransactionConsumer.class);
     private final CustomerClient customerClient;
     private final ScoringClient scoringClient;
-    TransactionConsumer(TransactionRepository transactionRepository, CustomerClient customerClient, ScoringClient scoringClient){
+    private final TransactionRecorder transactionRecorder ;
+    TransactionConsumer(TransactionRepository transactionRepository, CustomerClient customerClient,
+                  ScoringClient scoringClient, TransactionRecorder transactionRecorder){
 
             this.transactionRepository = transactionRepository;
             this.customerClient = customerClient;
             this.scoringClient = scoringClient;
-
+            this.transactionRecorder = transactionRecorder;
     }
     
     @KafkaListener(topics = "${app.kafka.topic}")
@@ -59,13 +62,13 @@ public class TransactionConsumer {
               trans.setScoreStatus(ScoreStatus.PENDING_SCORE);
            }
            try{
-            transactionRepository.save(trans);
+            transactionRecorder.record(trans);
            }catch (DataIntegrityViolationException ex) {
               if(transactionRepository.findByTransactionId(requestDto.transactionId()).isPresent()){
                 return;
               }
               throw ex;
             }
-    
+
         }
 }
