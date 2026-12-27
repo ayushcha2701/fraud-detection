@@ -1,5 +1,6 @@
 import pandas as pd
 import numpy as np
+
 def add_hour(table):
     table = table.copy()
     table["hour"] = pd.to_datetime(table["trans_date_trans_time"]).dt.hour
