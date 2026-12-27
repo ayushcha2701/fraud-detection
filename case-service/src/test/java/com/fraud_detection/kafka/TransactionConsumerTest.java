@@ -20,7 +20,10 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 import com.fraud_detection.client.CustomerClient;
 import com.fraud_detection.client.CustomerDto;
+import com.fraud_detection.client.ScoreResponse;
+import com.fraud_detection.client.ScoringClient;
 import com.fraud_detection.dtos.TransactionRequestDto;
+import com.fraud_detection.entity.ScoreStatus;
 import com.fraud_detection.entity.Transaction;
 import com.fraud_detection.repository.TransactionRepository;
 
@@ -28,7 +31,9 @@ class TransactionConsumerTest {
 
     private final TransactionRepository repository = mock(TransactionRepository.class);
     private final CustomerClient customerClient = mock(CustomerClient.class);
-    private final TransactionConsumer consumer = new TransactionConsumer(repository, customerClient);
+    private final ScoringClient scoringClient = mock(ScoringClient.class);
+    private final TransactionConsumer consumer =
+            new TransactionConsumer(repository, customerClient, scoringClient);
 
     private final TransactionRequestDto request = new TransactionRequestDto(
             "txn-1", "1234567890123456", "4242", "Corner Shop",
@@ -53,6 +58,24 @@ class TransactionConsumerTest {
         assertThat(saved.getValue().getMerchantLat()).isEqualTo(28.6);
         assertThat(saved.getValue().getMerchantLon()).isEqualTo(77.2);
         assertThat(saved.getValue().getOccurredAt()).isEqualTo(Instant.parse("2026-01-01T10:00:00Z"));
+        // the fake scoring client answers "nothing", as if Python were down
+        assertThat(saved.getValue().getScoreStatus()).isEqualTo(ScoreStatus.PENDING_SCORE);
+    }
+
+    @Test
+    void savesTheScoreWhenTheModelAnswers() {
+        when(repository.findByTransactionId("txn-1")).thenReturn(Optional.empty());
+        when(scoringClient.score(request.amount(), request.occurredAt()))
+                .thenReturn(Optional.of(new ScoreResponse(0.81, true, "xgb-1")));
+
+        consumer.consume(request);
+
+        ArgumentCaptor<Transaction> saved = ArgumentCaptor.forClass(Transaction.class);
+        verify(repository).save(saved.capture());
+        assertThat(saved.getValue().getRiskScore()).isEqualTo(0.81);
+        assertThat(saved.getValue().getFlagged()).isTrue();
+        assertThat(saved.getValue().getModelVersion()).isEqualTo("xgb-1");
+        assertThat(saved.getValue().getScoreStatus()).isEqualTo(ScoreStatus.SCORED);
     }
 
     @Test

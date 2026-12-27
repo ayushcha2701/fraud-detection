@@ -4,7 +4,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 import org.hibernate.annotations.CreationTimestamp;
-
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -50,6 +51,14 @@ public class Transaction {
     
     @Column(nullable = false)
     private Instant occurredAt ;
+
+    private Double riskScore;
+    private Boolean flagged;
+    private String modelVersion;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private ScoreStatus scoreStatus;
 
     @Column(nullable = false)
     @CreationTimestamp

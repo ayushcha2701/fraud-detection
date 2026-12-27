@@ -10,6 +10,8 @@ import com.fraud_detection.repository.TransactionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.fraud_detection.client.CustomerClient;
+import com.fraud_detection.client.ScoringClient;
+import com.fraud_detection.entity.ScoreStatus;
 
 @Component 
 public class TransactionConsumer {
@@ -17,11 +19,12 @@ public class TransactionConsumer {
     private final TransactionRepository transactionRepository;
     private static final Logger log = LoggerFactory.getLogger(TransactionConsumer.class);
     private final CustomerClient customerClient;
-
-    TransactionConsumer(TransactionRepository transactionRepository, CustomerClient customerClient){
+    private final ScoringClient scoringClient;
+    TransactionConsumer(TransactionRepository transactionRepository, CustomerClient customerClient, ScoringClient scoringClient){
 
             this.transactionRepository = transactionRepository;
             this.customerClient = customerClient;
+            this.scoringClient = scoringClient;
 
     }
     
@@ -45,7 +48,16 @@ public class TransactionConsumer {
            trans.setMerchantLat(requestDto.merchantLat());
            trans.setMerchantLon(requestDto.merchantLon());
            trans.setMerchantName(requestDto.merchantName());
-           
+           var result = scoringClient.score(requestDto.amount(), requestDto.occurredAt());
+           if (result.isPresent()) {
+              var score = result.get();
+              trans.setRiskScore(score.score());
+              trans.setFlagged(score.flagged());
+              trans.setModelVersion(score.modelVersion());
+              trans.setScoreStatus(ScoreStatus.SCORED);
+           } else {
+              trans.setScoreStatus(ScoreStatus.PENDING_SCORE);
+           }
            try{
             transactionRepository.save(trans);
            }catch (DataIntegrityViolationException ex) {

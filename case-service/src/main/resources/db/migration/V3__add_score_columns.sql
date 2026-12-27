@@ -1,0 +1,4 @@
+ALTER TABLE transactions ADD COLUMN risk_score DOUBLE PRECISION;
+ALTER TABLE transactions ADD COLUMN flagged BOOLEAN;
+ALTER TABLE transactions ADD COLUMN model_version VARCHAR(50);
+ALTER TABLE transactions ADD COLUMN score_status VARCHAR(20) NOT NULL DEFAULT 'PENDING_SCORE';

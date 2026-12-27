@@ -12,7 +12,9 @@ This is a learning project built on **simulated data**.
 | Transactional outbox | Not done |
 | Customer service, secured with Keycloak | Done |
 | Fraud model: data, time split, first features, first two models | In progress |
-| Model API, scoring from Java, case creation | Not started |
+| Model API (`POST /score`) | Working; no tests or top reasons yet |
+| Scoring from Java | Written, not yet run |
+| Case creation, scoring payments left as `PENDING_SCORE` | Not started |
 | Agent tools (MCP), agent, review screen, evals, Splunk, AWS | Not started |
 | RAG over policy documents or case notes (after the agent works) | Planned |
 
@@ -29,7 +31,7 @@ client --(X-API-Key)--> case-service --> Kafka topic "transactions" --> consumer
 |---|---|---|
 | `case-service/` | Java 21, Spring Boot: takes payments in and stores them | 9081 |
 | `customer-service/` | Java, Spring Boot: customers | 9083 |
-| `model-service/` | Python 3.12: fraud model | - |
+| `model-service/` | Python 3.12: fraud model and scoring API (FastAPI) | 8000 |
 | `compose.yaml` | Kafka (9092) and Keycloak (9084) | |
 
 ## Run it
@@ -59,6 +61,7 @@ py -3.12 -m venv .venv
 pip install -r requirements.txt
 python train.py     # train a model
 python compare.py   # compare the two models
+uvicorn app:app --port 8000   # scoring API, after train.py; try it at /docs
 ```
 
 ### Split, by time

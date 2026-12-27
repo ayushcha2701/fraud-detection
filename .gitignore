@@ -39,3 +39,6 @@ build/
 /data
 .venv/
 __pycache__/ 
+# built by model-service/train.py
+model-service/model.json
+model-service/model_info.json
