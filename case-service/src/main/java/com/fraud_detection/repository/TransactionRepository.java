@@ -11,5 +11,6 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>{
     
     Optional<Transaction> findByTransactionId(String id); 
     List<Transaction> findTop20ByCustomerIdOrderByOccurredAtDesc(String customerId);
-
+    long countByMerchantName(String merchantName);
+    long countByMerchantNameAndFlaggedTrue(String merchantName);
 }
