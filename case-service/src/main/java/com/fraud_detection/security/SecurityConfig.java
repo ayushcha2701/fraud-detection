@@ -49,6 +49,8 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health").permitAll()
                 .requestMatchers(HttpMethod.POST, "/transactions").hasRole("INGEST")
                 .requestMatchers("/mcp").hasRole("AGENT")
+                .requestMatchers(HttpMethod.GET, "/cases", "/cases/*").hasAnyRole("ANALYST", "SUPERVISOR", "ADMIN")
+                .requestMatchers(HttpMethod.POST, "/cases/*/decision").hasAnyRole("ANALYST", "SUPERVISOR")
                 .anyRequest().denyAll())
                 .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(converter)));
 

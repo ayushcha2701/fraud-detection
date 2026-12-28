@@ -13,37 +13,85 @@ This is a learning project built on **simulated data**.
 | Customer service, secured with Keycloak | Done |
 | Fraud model: data, time split, first features, first two models | In progress |
 | Model API (`POST /score`) | Working; no tests or top reasons yet |
-| Scoring from Java | Written, not yet run |
-| Case creation, scoring payments left as `PENDING_SCORE` | Not started |
-| Agent tools (MCP), agent, review screen, evals, Splunk, AWS | Not started |
+| Scoring from Java, opening a case for a flagged payment | Done |
+| Scoring payments left as `PENDING_SCORE` later | Not started |
+| Agent tools over MCP: `customer_history`, `merchant_details` | Done |
+| Agent: starts from Kafka, chooses tools, fills in a report, code checks the sources | Built; the final form has not yet been seen working with the live Gemini API (it was overloaded) |
+| Saving the report; approve or reject with roles, reason and audit log | Done (API only) |
+| Review screen, evals, attack tests, LangGraph, tracing, Splunk, AWS | Not started |
 | RAG over policy documents or case notes (after the agent works) | Planned |
 
 ## How it works today
 
 ```
-client --(X-API-Key)--> case-service --> Kafka topic "transactions" --> consumer --> PostgreSQL
-                                                   |                        |
-                                                   v                        v
-                                          "transactions.DLT"       customer-service (Keycloak token)
+client --(X-API-Key)--> case-service --> Kafka "transactions" --> consumer
+                                                                    |-- customer-service (Keycloak token)
+                                                                    |-- model-service (score)
+                                                                    v
+                                                   PostgreSQL: payment, and a case if flagged
+                                                                    |
+                                                       Kafka "cases-opened"
+                                                                    v
+                    case-service /mcp <--(read-only tools)-- agent-service <--> Gemini
+                                                                    |
+                                                       Kafka "case-reports"
+                                                                    v
+                       reviewer --(Keycloak token)--> case-service: read the report, decide
 ```
+
+- **The agent only recommends.** Its token opens `/mcp` and nothing else. It has no database access.
+- **It sees one case.** The code sets the case number for every tool call, whatever the model asks for.
+- **Every source is checked.** A report that names a payment id no tool returned is rejected.
+- **No case is forgotten.** After three failed tries the case is saved as `NEEDS_HUMAN`.
+- Messages can arrive twice, so payments and reports are saved only once.
 
 | Folder | What it is | Port |
 |---|---|---|
 | `case-service/` | Java 21, Spring Boot: takes payments in and stores them | 9081 |
 | `customer-service/` | Java, Spring Boot: customers | 9083 |
 | `model-service/` | Python 3.12: fraud model and scoring API (FastAPI) | 8000 |
+| `agent-service/` | Python 3.12: the AI agent, a Kafka worker | |
 | `compose.yaml` | Kafka (9092) and Keycloak (9084) | |
 
 ## Run it
 
 You need Java 21, Python 3.12, Docker and a local PostgreSQL.
 
-1. Create a `.env` file in the project root (`KEYCLOAK_ADMIN_PASSWORD`), and one in each Java service (see its `.env.example`). Never commit them.
+1. Create a `.env` file in the project root (`KEYCLOAK_ADMIN_PASSWORD`), and one in `case-service/`, `customer-service/` and `agent-service/` (see each `.env.example`). Never commit them.
 2. Start Kafka and Keycloak: `docker compose up -d`
-3. In Keycloak, set up the realm `fraud` by hand: roles `ANALYST`, `SUPERVISOR`, `ADMIN`, `SERVICE`, and a client `case-service` whose service account has `SERVICE`. This is not scripted yet, and `docker compose down` erases it. Use `docker compose stop` instead.
-4. In `customer-service/` and `case-service/`: `.\mvnw spring-boot:run`
+3. In Keycloak, set up the realm `fraud` by hand: roles `ANALYST`, `SUPERVISOR`, `ADMIN`, `SERVICE`, `AGENT`; a client `case-service` whose service account has `SERVICE`; and a client `agent-service` whose service account has `AGENT`. This is not scripted yet, and `docker compose down` erases it. Use `docker compose stop` instead.
+4. Start the scoring API (see [Model](#model)).
+5. In `customer-service/` and `case-service/`: `.\mvnw spring-boot:run`
+6. In `agent-service/`:
 
-Tests: `.\mvnw test` in each Java service. There are no Python tests yet.
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe worker.py
+```
+
+Tests: `.\mvnw test` in each Java service (it uses the database, Kafka and settings of that service), and `.\.venv\Scripts\python.exe -m unittest` in `agent-service/`. `model-service` has no tests yet.
+
+## Review API (case-service)
+
+| Call | Who |
+|---|---|
+| `GET /cases`: the 50 riskiest open cases | ANALYST, SUPERVISOR, ADMIN |
+| `GET /cases/{id}`: payment, score and the agent's report | ANALYST, SUPERVISOR, ADMIN |
+| `POST /cases/{id}/decision` | ANALYST; from an amount of 1,000 only SUPERVISOR |
+
+```json
+{ "decision": "REJECTED", "reason": "Customer denies the payment", "version": 0 }
+```
+
+`APPROVED` means the payment is genuine, `REJECTED` means it is fraud. `version` comes from `GET /cases/{id}`. If someone else decided first, the answer is `409`. The limit of 1,000 is `app.review.supervisor-from`; it ignores the currency.
+
+Each decision writes a row to `case_audit` in the same transaction: who, when, why, status before and after, model version and prompt version. The database refuses to change or delete these rows.
+
+## Agent limits
+
+- The Gemini free tier allowed 20 requests a day for `gemini-3.6-flash` (seen 28 Dec 2026), and one case needs about 3. Google may use free-tier input, so send only simulated data.
+- If Kafka is down at the moment a case opens, the agent is not told about it. The case stays open for a human, and the error is logged. A transactional outbox would fix this.
 
 ## Model
 
