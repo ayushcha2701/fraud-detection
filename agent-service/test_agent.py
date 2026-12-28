@@ -62,6 +62,10 @@ class InvestigationTest(unittest.TestCase):
             self.investigate([wants("approve_case")], report("txn-1"))
         self.assertEqual(self.tool_calls, [])
 
+    def test_stops_asking_when_every_tool_was_used(self):
+        self.investigate([wants(*ask.TOOL_NAMES)] * 10, report("txn-1"))
+        self.assertEqual(self.chat.invoke.call_count, 1)
+
     def test_stops_after_the_maximum_number_of_rounds(self):
         self.investigate([wants("customer_history")] * 10, report("txn-1"))
         self.assertEqual(self.chat.invoke.call_count, ask.MAX_ROUNDS)

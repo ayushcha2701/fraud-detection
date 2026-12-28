@@ -1,6 +1,7 @@
 from dotenv import load_dotenv
 from langchain_core.tools import tool
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_ollama import ChatOllama
 import asyncio
 import json
 from tool import run_tool
@@ -45,7 +46,17 @@ def customer_history(caseId: int)-> str:
 
 TOOLS = [merchant_details, customer_history]
 TOOL_NAMES = {t.name for t in TOOLS}
-model = ChatGoogleGenerativeAI(model=os.environ["MODEL"], timeout=60, max_retries=3)
+
+def make_model(name):
+    """"ollama:qwen3:4b" runs on this computer; any other name is a Gemini model."""
+    if name.startswith("ollama:"):
+        return ChatOllama(model=name.removeprefix("ollama:"), temperature=0, reasoning=False,
+                          base_url=os.getenv("OLLAMA_URL", "http://127.0.0.1:11434"),
+                          num_ctx=8192, num_predict=800, client_kwargs={"timeout": 900})
+    return ChatGoogleGenerativeAI(model=name, timeout=60, max_retries=3)
+
+
+model = make_model(os.environ["MODEL"])
 model_with_tool = model.bind_tools(TOOLS)
 report_model = model.with_structured_output(Report)
 
@@ -61,6 +72,7 @@ def check_sources(report, known_ids):
 def investigation(case_id):
     messages = [SystemMessage(JOB), HumanMessage(f"case_id: {case_id}")]
     known_ids = set()
+    used_tools = set()
 
     for _ in range(MAX_ROUNDS):
         reply = model_with_tool.invoke(messages)
@@ -76,6 +88,10 @@ def investigation(case_id):
                 for payment in json.loads(result):
                     known_ids.add(payment["transactionId"])
             messages.append(ToolMessage(content=result, tool_call_id=call["id"]))
+            used_tools.add(call["name"])
+
+        if used_tools == TOOL_NAMES:
+            break  # every fact is known, so another round would only cost time and money
 
     messages.append(HumanMessage("Now write the report."))
     report = report_model.invoke(messages)
