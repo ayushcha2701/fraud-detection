@@ -31,6 +31,9 @@ public class FraudCase {
     @Column(nullable = false)
     @CreationTimestamp
     private Instant createdAt;      
+    /** When Kafka confirmed that the agent was told. Only markAnnounced writes it. */
+    @Column(updatable = false)
+    private Instant announcedAt;
     @Version
     private Long version;
 }
