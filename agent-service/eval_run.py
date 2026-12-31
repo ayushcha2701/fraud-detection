@@ -100,6 +100,7 @@ def main():
     parser.add_argument("--limit", type=int, default=len(CASES), help="most new questions to ask")
     options = parser.parse_args()
     os.environ["MODEL"] = options.model
+    os.environ["LANGFUSE_TRACING_ENVIRONMENT"] = "evals"  # keeps exam runs apart from real cases
     import ask  # only now, because ask.py reads MODEL when it is loaded
 
     check_cases()

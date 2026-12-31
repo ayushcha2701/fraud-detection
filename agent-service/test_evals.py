@@ -29,6 +29,7 @@ class EvalTest(unittest.TestCase):
         tool = eval_run.fake_run_tool(self.question)
         self.assertEqual(json.loads(asyncio.run(tool("merchant_details", {}))), self.question["shop"])
         self.assertEqual(json.loads(asyncio.run(tool("customer_history", {}))), self.question["history"])
+        self.assertEqual(json.loads(asyncio.run(tool("case_payment", {}))), self.question["history"][0])
 
     def test_marks_the_risk(self):
         self.assertTrue(eval_run.grade(self.question, report("high"))["risk_ok"])

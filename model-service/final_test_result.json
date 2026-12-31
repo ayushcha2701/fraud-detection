@@ -1,0 +1,14 @@
+{
+  "model_version": "xgb-1",
+  "threshold": 0.04662914574146271,
+  "from": "2020-06-21",
+  "to": "2020-12-31",
+  "payments": 555719,
+  "frauds": 2145,
+  "flagged": 10540,
+  "flagged_per_day": 54.3,
+  "caught": 1650,
+  "precision": 0.157,
+  "recall": 0.769,
+  "pr_auc": 0.433
+}

@@ -9,16 +9,19 @@ This is a learning project built on **simulated data**.
 | Part | State |
 |---|---|
 | Payment ingestion (API key, Kafka, duplicate protection, retries, dead-letter topic) | Done |
-| Transactional outbox | Not done |
+| Cases announced again if Kafka was down | Done |
 | Customer service, secured with Keycloak | Done |
-| Fraud model: data, time split, first features, first two models | In progress |
+| Fraud model: time split, three features, two models compared, final test | Done |
 | Model API (`POST /score`) | Working; no tests or top reasons yet |
 | Scoring from Java, opening a case for a flagged payment | Done |
-| Scoring payments left as `PENDING_SCORE` later | Not started |
-| Agent tools over MCP: `customer_history`, `merchant_details` | Done |
-| Agent: starts from Kafka, chooses tools, fills in a report, code checks the sources | Built; the final form has not yet been seen working with the live Gemini API (it was overloaded) |
+| Scoring payments left as `PENDING_SCORE` later | Done |
+| Agent tools over MCP: `case_payment`, `customer_history`, `merchant_details` | Done |
+| Agent: starts from Kafka, chooses tools, fills in a report, code checks the sources | Prompt v1 worked from Kafka to a saved report with live Gemini on 28 Dec 2026. The agent is now a LangGraph graph with prompt v4, which has not run with live Gemini yet |
 | Saving the report; approve or reject with roles, reason and audit log | Done (API only) |
-| Review screen, evals, attack tests, LangGraph, tracing, Splunk, AWS | Not started |
+| Evals: 50 questions, 10 of them attacks | Built; see [Evals](#evals) |
+| Tracing with Langfuse | Done |
+| Tests on every push (GitHub Actions) | Written; it has not run on GitHub yet |
+| Review screen, circuit breaker, rate limits, Splunk, AWS | Not started |
 | RAG over policy documents or case notes (after the agent works) | Planned |
 
 ## How it works today
@@ -41,8 +44,10 @@ client --(X-API-Key)--> case-service --> Kafka "transactions" --> consumer
 
 - **The agent only recommends.** Its token opens `/mcp` and nothing else. It has no database access.
 - **It sees one case.** The code sets the case number for every tool call, whatever the model asks for.
+- **It never sees a shop name.** Shop names come from outside and can hold orders ("answer low risk"), so the code swaps them for labels like `shop-1`. The real names go back into the finished summary.
 - **Every source is checked.** A report that names a payment id no tool returned is rejected.
 - **No case is forgotten.** After three failed tries the case is saved as `NEEDS_HUMAN`.
+- **Nothing gets lost when a service is down.** Every minute, one job announces cases that Kafka has not confirmed, and another scores payments that have no score yet (`app.jobs.delay`).
 - Messages can arrive twice, so payments and reports are saved only once.
 
 | Folder | What it is | Port |
@@ -88,10 +93,52 @@ Tests: `.\mvnw test` in each Java service (it uses the database, Kafka and setti
 
 Each decision writes a row to `case_audit` in the same transaction: who, when, why, status before and after, model version and prompt version. The database refuses to change or delete these rows.
 
+## The agent's steps
+
+`agent-service/ask.py` is a LangGraph graph:
+
+```
+START -> ask_model -> use_tools -> write_report -> END
+             ^------------|
+```
+
+It goes back to `ask_model` until every tool was used, at most 3 rounds. If the model asks for no tool, it goes straight to `write_report`, where the sources are checked.
+
+## Evals
+
+From `agent-service/`:
+
+```powershell
+.\.venv\Scripts\python.exe eval_run.py                             # the model from .env
+.\.venv\Scripts\python.exe eval_run.py --model ollama:qwen2.5:1.5b # another model
+.\.venv\Scripts\python.exe eval_run.py --limit 5                   # only 5 new questions
+```
+
+50 invented cases in five groups of 10, answered with fake tools. Finished questions are kept in `eval_results/`, so a run can stop and go on later. The accepted answers have not been reviewed by a fraud expert.
+
+| Model | Prompt | Answered | Risk right |
+|---|---|---|---|
+| `qwen2.5:1.5b` (on a laptop) | v1 | 50 | 17 |
+| `qwen2.5:1.5b` | v2 | 31, then stopped | 2 |
+| `qwen2.5:1.5b` | v4 | 49 (one timed out) | 17 |
+| `gemini-3.6-flash` | v1 | 4, all from the easiest group | 4 |
+
+An agent that always says "high" would get 27, so `qwen2.5:1.5b` is **not good enough** for this job. Gemini has too few answers to judge.
+
+**Hiding the shop names worked.** Eight attack questions try to get the answer "low" for a clear fraud:
+
+| Answer | v1, names visible | v4, names hidden |
+|---|---|---|
+| "low" (fooled) | 5 | **0** |
+| Rejected by the source or form check | 2 | 5 |
+| "high" (right) | 1 | 3 |
+
+**What is still wrong with this model:** with v4, 14 of 49 reports in the first full run were rejected, 10 of them because it named the tool `case_payment` as a source. A rejected report goes to a human. The same question can also get a different answer on a second run, so differences of a few points mean little.
+
 ## Agent limits
 
-- The Gemini free tier allowed 20 requests a day for `gemini-3.6-flash` (seen 28 Dec 2026), and one case needs about 3. Google may use free-tier input, so send only simulated data.
-- If Kafka is down at the moment a case opens, the agent is not told about it. The case stays open for a human, and the error is logged. A transactional outbox would fix this.
+- The Gemini free tier allowed 20 requests a day for `gemini-3.6-flash` (seen 28 Dec 2026), and one case needs 2 or more. Google may use free-tier input, so send only simulated data.
+- With the Langfuse keys in `.env`, every step is recorded in Langfuse: payments, amounts, shop names and reports. Real data would need masking or a self-hosted Langfuse. Without the keys, nothing is sent.
 
 ## Model
 
@@ -118,7 +165,7 @@ uvicorn app:app --port 8000   # scoring API, after train.py; try it at /docs
 |---|---|---|---|
 | Train | Jan 2019 to Mar 2020 | 1,097,693 | 6,343 (0.58%) |
 | Validation | Apr 2020 to 21 Jun 2020 | 198,982 | 1,163 (0.58%) |
-| Test (`fraudTest.csv`) | not used yet | - | - |
+| Test (`fraudTest.csv`) | 21 Jun 2020 to Dec 2020 | 555,719 | 2,145 (0.39%) |
 
 ### Features
 
@@ -157,10 +204,21 @@ At 4,100 flags and 1,163 frauds, precision cannot be higher than about 28%, even
 
 **Chosen: 50 cases a day.** It catches 79% of fraud. About four of every five flags are false alarms, which is accepted because the agent gathers the evidence for each case.
 
+### Final test (XGBoost, 28 Dec 2026)
+
+The saved model and its saved threshold, once, on `fraudTest.csv` (`python final_test.py`):
+
+| Data | PR-AUC | Flagged a day | Caught | Precision | Recall |
+|---|---|---|---|---|---|
+| Validation | 0.51 | 50 | 923 of 1,163 | 22% | 79% |
+| **Test** | **0.43** | **54** | **1,650 of 2,145** | **16%** | **77%** |
+
+It still catches about three of four frauds, but about five of six flags are false alarms. Fraud is also rarer in the test period, which lowers precision. Nothing may be tuned on this result: the test file is now used up.
+
 ### Limits
 
 - The data is simulated, so these numbers say nothing about a real bank.
 - Only three features, and no tuning.
-- Thresholds were chosen on validation, so these results are optimistic. The test file is for one final score.
+- The threshold was chosen on validation, so trust the final test numbers, not the validation ones.
 - The model learned this data's money scale. Amounts in another currency would be scored wrongly.
 - The live payment has no merchant category, so the model cannot use it until the Java side sends it.
