@@ -53,4 +53,17 @@ public class CaseTool {
           );
     }
 
+    @McpTool(name = "case_payment", description = "Get the details for the suspicious payment that opened the case ")
+    public PastPayment casePayment(Long caseId){
+    
+         var payment = findPayment(caseId);
+
+         return new PastPayment(
+            payment.getTransactionId(),
+            payment.getAmount(),
+            payment.getMerchantName(),
+            payment.getOccurredAt()
+         );
+    }
+
 }

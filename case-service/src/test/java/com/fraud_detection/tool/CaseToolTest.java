@@ -20,7 +20,7 @@ import com.fraud_detection.repository.FraudCaseRepository;
 import com.fraud_detection.repository.TransactionRepository;
 
 /*
- * Tests for the two tools the agent can call.
+ * Tests for the three tools the agent can call.
  *
  * There is no database here. The two repositories are "mocks": fake objects.
  * when(...).thenReturn(...) means "if someone asks this, answer that".
@@ -60,6 +60,18 @@ class CaseToolTest {
         List<PastPayment> history = tool.customerHistory(7L);
 
         assertThat(history).containsExactly(new PastPayment(
+                "txn-1", new BigDecimal("12.50"), "Corner Shop",
+                Instant.parse("2026-12-27T10:00:00Z")));
+    }
+
+    // The agent must investigate the payment that opened the case, not guess from the history.
+    @Test
+    void givesThePaymentThatOpenedTheCase() {
+        caseSevenIsAboutPayment(payment("txn-1", "cust-1", "Corner Shop"));
+
+        PastPayment suspicious = tool.casePayment(7L);
+
+        assertThat(suspicious).isEqualTo(new PastPayment(
                 "txn-1", new BigDecimal("12.50"), "Corner Shop",
                 Instant.parse("2026-12-27T10:00:00Z")));
     }
